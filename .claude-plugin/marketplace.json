@@ -1,0 +1,19 @@
+{
+  "name": "centerautomation",
+  "owner": {
+    "name": "Center Automation"
+  },
+  "description": "Center Automation client skills. Each plugin installs one skill.",
+  "plugins": [
+    {
+      "name": "currency-rates",
+      "source": "./skills/finance/currency-rates",
+      "description": "Official TCMB exchange rates for foreign-currency receipts, converted to TRY with an audit trail.",
+      "version": "1.0.0",
+      "strict": false,
+      "skills": [
+        "./"
+      ]
+    }
+  ]
+}

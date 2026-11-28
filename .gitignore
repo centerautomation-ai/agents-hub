@@ -1,0 +1,21 @@
+# Dependencies and build output (packaged agent bundles)
+node_modules/
+dist/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Claude Code: share settings.json, keep personal overrides local
+.claude/settings.local.json
+.claude/worktrees/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store

@@ -1,0 +1,282 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "currency-rates",
+		"version": "1.0.0",
+		"description": "TCMB exchange rates for receipts. For each (date, currency) pair, returns the rate from the last TCMB announcement strictly before the receipt date (VAT Law Art. 26). Rates are strings exactly as TCMB publishes them."
+	},
+	"servers": [
+		{
+			"url": "https://currency-rates.centerautomation.workers.dev"
+		}
+	],
+	"security": [
+		{
+			"bearerAuth": []
+		}
+	],
+	"paths": {
+		"/rates": {
+			"post": {
+				"operationId": "getRates",
+				"summary": "Get the TCMB rate that applies to each receipt date and currency.",
+				"description": "At most 100 pairs and 10 distinct dates per request. Returns one row per pair, in input order. A pair that can't be answered gets an error row; the other rows are unaffected.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RatesRequest"
+							},
+							"example": {
+								"pairs": [
+									{
+										"date": "2026-11-02",
+										"currency": "USD"
+									},
+									{
+										"date": "2026-11-02",
+										"currency": "JPY"
+									}
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "One row per input pair, in input order.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"oneOf": [
+											{
+												"$ref": "#/components/schemas/RateRow"
+											},
+											{
+												"$ref": "#/components/schemas/ErrorRow"
+											}
+										]
+									}
+								},
+								"example": [
+									{
+										"date": "2026-11-02",
+										"currency": "USD",
+										"rateDate": "2026-10-30",
+										"unit": 1,
+										"buying": "49.7747",
+										"effectiveBuying": "49.7399",
+										"source": "TCMB indicative exchange rates",
+										"bulletinNo": "2026/204",
+										"fetchedAt": "2026-11-28T14:05:53.591Z"
+									},
+									{
+										"date": "2026-11-02",
+										"currency": "XYZ",
+										"error": {
+											"code": "CURRENCY_NOT_PUBLISHED",
+											"message": "XYZ is not in the 2026-10-30 bulletin"
+										}
+									}
+								]
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid body (not JSON, not an object, `pairs` missing, empty, or over 100 items).",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RequestError"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Missing, malformed, unknown or revoked token.",
+						"headers": {
+							"WWW-Authenticate": {
+								"schema": {
+									"type": "string",
+									"const": "Bearer"
+								}
+							}
+						},
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RequestError"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "The token store is temporarily unavailable. Retry shortly.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RequestError"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"securitySchemes": {
+			"bearerAuth": {
+				"type": "http",
+				"scheme": "bearer",
+				"description": "Client token, `car_` followed by 43 base64url characters."
+			}
+		},
+		"schemas": {
+			"RatesRequest": {
+				"type": "object",
+				"required": ["pairs"],
+				"properties": {
+					"pairs": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 100,
+						"items": {
+							"type": "object",
+							"required": ["date", "currency"],
+							"properties": {
+								"date": {
+									"type": "string",
+									"format": "date",
+									"description": "Receipt date, YYYY-MM-DD. Not after today in Turkey, not before 2000-01-01."
+								},
+								"currency": {
+									"type": "string",
+									"pattern": "^[A-Z]{3}$",
+									"description": "ISO 4217 code in uppercase. TRY is rejected."
+								}
+							}
+						}
+					}
+				}
+			},
+			"RateRow": {
+				"type": "object",
+				"required": [
+					"date",
+					"currency",
+					"rateDate",
+					"unit",
+					"buying",
+					"effectiveBuying",
+					"source",
+					"bulletinNo",
+					"fetchedAt"
+				],
+				"properties": {
+					"date": {
+						"type": "string",
+						"format": "date"
+					},
+					"currency": {
+						"type": "string"
+					},
+					"rateDate": {
+						"type": "string",
+						"format": "date",
+						"description": "The announcement date actually used."
+					},
+					"unit": {
+						"type": "integer",
+						"description": "Units of currency the rate is for (100 for JPY). Divide by it."
+					},
+					"buying": {
+						"type": "string",
+						"description": "TCMB forex buying rate, exactly as published."
+					},
+					"effectiveBuying": {
+						"type": ["string", "null"],
+						"description": "TCMB banknote buying rate, or null when TCMB publishes none."
+					},
+					"source": {
+						"type": "string",
+						"const": "TCMB indicative exchange rates"
+					},
+					"bulletinNo": {
+						"type": "string",
+						"description": "TCMB bulletin number, e.g. 2026/204."
+					},
+					"fetchedAt": {
+						"type": "string",
+						"format": "date-time",
+						"description": "When the bulletin was first fetched from TCMB (UTC)."
+					}
+				}
+			},
+			"ErrorRow": {
+				"type": "object",
+				"required": ["error"],
+				"properties": {
+					"date": {
+						"type": "string",
+						"description": "Echoed when the input was a string of at most 32 characters."
+					},
+					"currency": {
+						"type": "string",
+						"description": "Echoed when the input was a string of at most 32 characters."
+					},
+					"error": {
+						"type": "object",
+						"required": ["code", "message"],
+						"properties": {
+							"code": {
+								"type": "string",
+								"enum": [
+									"INVALID_DATE",
+									"FUTURE_DATE",
+									"INVALID_CURRENCY",
+									"TRY_NOT_ALLOWED",
+									"NO_ANNOUNCEMENT",
+									"CURRENCY_NOT_PUBLISHED",
+									"UPSTREAM_UNAVAILABLE",
+									"TOO_MANY_DATES"
+								]
+							},
+							"message": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			},
+			"RequestError": {
+				"type": "object",
+				"required": ["error"],
+				"properties": {
+					"error": {
+						"type": "object",
+						"required": ["code", "message"],
+						"properties": {
+							"code": {
+								"type": "string",
+								"enum": [
+									"INVALID_REQUEST",
+									"UNAUTHORIZED",
+									"AUTH_UNAVAILABLE",
+									"NOT_FOUND",
+									"METHOD_NOT_ALLOWED"
+								]
+							},
+							"message": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
